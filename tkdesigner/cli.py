@@ -12,7 +12,8 @@ import argparse
 from pathlib import Path
 
 
-if int(os.getenv("TKDESIGNER_VERBOSE", 0)) == 1:
+_verbose = os.getenv("TKDESIGNER_VERBOSE", "").strip().lower()
+if _verbose in ("1", "true", "yes", "on"):
     log_level = logging.INFO
 else:
     log_level = logging.WARN
