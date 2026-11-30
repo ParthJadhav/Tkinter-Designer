@@ -108,7 +108,7 @@ class Frame(Node):
         download_image(image_url, image_path, size=self.element_size(element))
         return image_path.relative_to(self.assets_path)
 
-    def create_element(self, element):
+    def create_element(self, element):  # noqa: C901
         element_name = element["name"].strip().lower()
         element_type = element["type"].strip().lower()
 

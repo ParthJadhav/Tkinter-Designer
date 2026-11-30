@@ -37,7 +37,7 @@ def load_photo_image(path):
     return image
 
 
-def btn_clicked():
+def btn_clicked():  # noqa: C901
     token = token_entry.get()
     URL = URL_entry.get()
     output_path = path_entry.get()
