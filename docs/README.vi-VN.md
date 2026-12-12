@@ -178,11 +178,11 @@ Tkinter Designer được cấp giấy phép theo
 
 Tất cả các đóng góp từ cộng đồng mã nguồn mở, cá nhân và đối tác đều được hoan nghênh. Thành tựu của chúng tôi là kết quả của sự tham gia tích cực của bạn.
 
-[Hướng dẫn đóng góp](docs/CONTRIBUTING.md)
+[Hướng dẫn đóng góp](CONTRIBUTING.md)
 
-[Quy tắc ứng xử](CODE_OF_CONDUCT.md)
+[Quy tắc ứng xử](../CODE_OF_CONDUCT.md)
 
-[LEARN.md](LEARN.md)
+[LEARN.md](../LEARN.md)
 
 ## 📝 Liên hệ
 
