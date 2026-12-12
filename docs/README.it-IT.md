@@ -119,11 +119,11 @@ Tkinter Designer è protetto da licenza BSD 3-Clause "New" or "Revised".
 
 Accettiamo qualsiasi contribuzione dalla comunità open-source, individuale o collettiva. Dobbiamo il nostro successo al vostro coinvolgimento attivo.
 
-[Linee guida per il contributo](docs/CONTRIBUTING.md)
+[Linee guida per il contributo](CONTRIBUTING.md)
 
-[Codice di comportamento](CODE_OF_CONDUCT.md)
+[Codice di comportamento](../CODE_OF_CONDUCT.md)
 
-[Scopri di più](LEARN.md)
+[Scopri di più](../LEARN.md)
 
 ## 📝 Contattami
 

@@ -126,11 +126,11 @@ ___
 
 ওপেন সোর্স সম্প্রদায়, ব্যক্তি এবং অংশীদারদের থেকে সমস্ত অবদানকে স্বাগত জানানো হয়। আমাদের অর্জন আপনার সক্রিয় অংশগ্রহণের ফল।
 
-[Contributing guidelines](docs/CONTRIBUTING.md)
+[Contributing guidelines](CONTRIBUTING.md)
 
-[Code of conduct](CODE_OF_CONDUCT.md)
+[Code of conduct](../CODE_OF_CONDUCT.md)
 
-[LEARN.md](LEARN.md)
+[LEARN.md](../LEARN.md)
 
 ## 📝 আমার সাথে যোগাযোগ কর
 

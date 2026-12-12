@@ -126,11 +126,11 @@ Tkinter Designer는 BSD 3-clause "New" 또는 "Reved" 라이센스에 따라 라
 
 오픈 소스 커뮤니티, 개인 및 파트너의 모든 기여를 환영합니다. 우리의 성과는 당신의 적극적인 참여의 결과입니다.
 
-[Contributing guidelines](docs/CONTRIBUTING.md)
+[Contributing guidelines](CONTRIBUTING.md)
 
-[Code of conduct](CODE_OF_CONDUCT.md)
+[Code of conduct](../CODE_OF_CONDUCT.md)
 
-[LEARN.md](LEARN.md)
+[LEARN.md](../LEARN.md)
 
 ## 📝 연락처
 
