@@ -6,7 +6,7 @@
 - [Français](/docs/instructions.fr-FR.md)
 - [ગુજરાતી](/docs/instructions.gu-GU.md)
 - [Italiano](/docs/instructions.it-IT.md)
-- [عربية](/docs/instructions.ar-DZ.md/)
+- [عربية](/docs/instructions.ar-DZ.md)
 - [Turkish](/docs/instructions.tr-TR.md)
 - [Brazil](/docs/instructions.pt-BR.md)
 - [Spanish](/docs/instructions.spa-SPA.md)
@@ -58,7 +58,7 @@ ___
 
 ## 2. Install Tkinter Designer
 
-*Three options:*
+
 
 1. `pip install tkdesigner`
 
@@ -94,7 +94,7 @@ ___
 
    ```bash
    docker build -t tkdesigner .
-   docker run --rm -v "$PWD:/work" tkdesigner "$FILE_URL" "$FIGMA_TOKEN" -o /work
+   docker run --rm -e FIGMA_TOKEN -v "$PWD:/work" tkdesigner "$FILE_URL" -o /work
    ```
 
 ___
@@ -239,13 +239,12 @@ There are some inputs you'll need to collect to be able to use the TKinter Desig
 
 ### 1. Personal Access Token
 
-1. Log into your Figma account
-2. Navigate to Settings
-3. In the **Account** tab, scroll down to **Personal access tokens**
-4. Enter the name of your access token in the entry form and press <kbd>Enter</kbd>
-5. Your personal access token will be created.
-   - Copy this token and keep it somewhere safe.
-   - **You will not get another chance to copy this token.**
+1. In the Figma file browser, open your account menu and choose **Settings → Security**.
+2. Under **Personal access tokens**, choose **Generate new token**.
+3. Give the token a name, set an expiration and select **File content** read access (`file_content:read`). The account must also have access to the design.
+4. Generate the token and copy it immediately. Store it in a password manager. Keep it out of screenshots, bug reports and source control.
+
+See Figma’s [token instructions](https://developers.figma.com/docs/rest-api/personal-access-tokens/) and [scope reference](https://developers.figma.com/docs/rest-api/scopes/).
 
 <a id="using-2"></a>
 
@@ -259,59 +258,36 @@ Tip: If you want to generate only one specific frame, select that frame before c
 
 ## Using the CLI
 
-Using the CLI is as simple as installing the package and running the CLI tool.
-
-### From PyPi
-
-You can use the below command as test by replacing $FILE_URL & $FIGMA_TOKEN by your data. If you haven't got the token and link then refer to [**Required Inputs Section**](#using-1).
-
-``` bash
-pip install tkdesigner
-
-tkdesigner $FILE_URL $FIGMA_TOKEN
-```
-
-Wrap the Figma URL in quotes when pasting the literal URL into a shell:
+Set the `FIGMA_TOKEN` environment variable before running the CLI. In Bash or Zsh, the following prompt keeps the token out of shell history. Replace the example URL with your quoted link.
 
 ```bash
-tkdesigner "https://www.figma.com/design/FILE_KEY/Name?node-id=1-2&t=..." "$FIGMA_TOKEN"
+printf 'Figma token > '
+read -rs FIGMA_TOKEN
+export FIGMA_TOKEN
+FILE_URL="https://www.figma.com/design/FILEKEY/Name?node-id=1-2&t=example"
+tkdesigner "$FILE_URL"
 ```
 
-If you do not want to place the token directly in the command, set it in `FIGMA_TOKEN` and pass only the URL:
+The CLI also accepts a token as the second argument. Other processes may be able to read command-line arguments.
+
+You can use `design`, `file` and `proto` links or a bare file key. With a branch link, the export uses the branch key. To generate multiple frames, copy a link to the page or file.
+
+| Option | Result |
+| --- | --- |
+| `--template class` | Generate a class per frame |
+| `--template pages` | Generate one app with Back and Next navigation |
+| `--theme clam` | Use a ttk theme available in your Tk installation |
+| `-o DIRECTORY` | Write to `DIRECTORY/build/` |
+| `-f`, `--force` | Replace all contents of an existing build after generation succeeds |
+| `-V`, `--version` | Print the installed package version |
+
+### From source
+
+From the repository root with dependencies installed, run the same commands through Python.
 
 ```bash
-FIGMA_TOKEN="your-token" tkdesigner "$FILE_URL"
-```
-
-To generate a class-based Tkinter app instead of a top-level script, add `--template class`:
-
-```bash
-tkdesigner --template class $FILE_URL $FIGMA_TOKEN
-```
-
-To generate a single app with Back/Next navigation across multiple Figma frames, use `--template pages`:
-
-```bash
-tkdesigner --template pages $FILE_URL $FIGMA_TOKEN
-```
-
-To apply a ttk theme in the generated app, pass `--theme` with a theme name available in your Tk installation:
-
-```bash
-tkdesigner --theme clam $FILE_URL $FIGMA_TOKEN
-```
-
-### From Source
-
-To use CLI from the source code you need to clone the repository and then follow the below instructions.
-
-You can use the below command as test by replacing $FILE_URL & $FIGMA_TOKEN by your data. If you haven't got the token and link then refer to [**Required Inputs Section**](#using-1).
-
-```bash
-$ python -m tkdesigner.cli $FILE_URL $FIGMA_TOKEN
-
-# To learn more about how to use the cli, pass the --help flag
-$ python -m tkdesigner --help
+python -m tkdesigner "$FILE_URL"
+python -m tkdesigner --help
 ```
 
 ### Output
@@ -343,9 +319,9 @@ cd gui
 python3 gui.py
 ```
 
-2. Paste your *personal access token* into the **Token ID** form in Tkinter Designer
+2. Paste your *personal access token* into the **Personal access token** form in Tkinter Designer
 3. Paste the link into the **File URL** form in Tkinter Designer
-4. Click the **Output Path** form to open a file browser
+4. Click the folder button next to **Output Path** to open a file browser
 5. Choose an output path and click **Select Folder**
 6. Press **Generate**
 
@@ -375,7 +351,8 @@ The output files from Tkinter Designer will be placed in your chosen directory, 
   - Double-check the token and URL
   - Quote the Figma URL if you run the CLI from a shell
   - Add `-f` if you want to clear and regenerate an existing non-empty `build` directory
-  - If you see a Figma API quota or rate-limit message, wait for your Figma quota to reset or use a token with available quota
+  - For a 403, verify file access, token expiration and the `file_content:read` scope.
+  - For a 429, wait for the indicated retry time. Figma counts personal tokens per user and plan, so generating another personal token does not reset the quota. Tkinter Designer batches image exports across frames and retries once when Figma requests a wait of five seconds or less. See [Figma rate limits](https://developers.figma.com/docs/rest-api/rate-limits/).
   - Make sure your design has a Frame
   - If your file has many frames, select the target frame in Figma before copying the URL
 
@@ -384,4 +361,5 @@ The output files from Tkinter Designer will be placed in your chosen directory, 
   - Tkinter Designer writes the Figma font family into generated text widgets, but each user's OS may fall back if that font is unavailable
 
 - Something else?
-  - [Report issues not listed here on GitHub](https://github.com/ParthJadhav/Tkinter-Designer/issues/new)
+  - [Report a Tkinter Designer bug](https://github.com/ParthJadhav/Tkinter-Designer/issues/new/choose) with your OS, `tkdesigner --version` and the error message. Remove tokens and private file links.
+  - For account access or plan questions, contact [Figma Support](https://help.figma.com/hc/en-us/requests/new).

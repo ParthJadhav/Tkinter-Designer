@@ -53,7 +53,7 @@ You can now create multiple frames in a single design file and Tkinter Designer 
 
 Feel free to share your creations with the community on [Discord](https://discord.gg/QfE5jMXxJv).
 
-If you encounter any bugs or have any suggestions, please create an issue [here](https://github.com/ParthJadhav/Tkinter-Designer).
+If you encounter any bugs or have any suggestions, [open a GitHub issue](https://github.com/ParthJadhav/Tkinter-Designer/issues/new/choose).
 ## ☄️  Advantages of Tkinter Designer
 
 1. Interfaces with drag and drop.
@@ -75,32 +75,18 @@ Tkinter Designer supports Python 3.9 and newer. Install it with:
 pip install tkdesigner
 ```
 
-The CLI accepts both current `figma.com/design/...` links and legacy `figma.com/file/...` links. If you select a specific frame before copying the Figma link, Tkinter Designer will generate that selected frame.
-Always wrap Figma URLs in quotes when running from a shell, because Figma links often include `?` and `&` query parameters.
+Create a [Figma personal access token](https://developers.figma.com/docs/rest-api/personal-access-tokens/) with `file_content:read` and set it in the `FIGMA_TOKEN` environment variable. See [setup and troubleshooting](docs/instructions.md#using-1) for details.
+
+Copy a Figma design link, or select a frame first to export only that frame. Quote the URL so the shell keeps its query parameters intact.
 
 ```bash
-tkdesigner "$FILE_URL" "$FIGMA_TOKEN"
+tkdesigner "https://www.figma.com/design/FILEKEY/App?node-id=1-2"
+python build/gui.py
 ```
 
-To generate a class-based Tkinter app:
+The default output is a script per frame. Use `--template class` for a class-based app, `--template pages` for one app with Back and Next buttons, or `--theme clam` to set a ttk theme. Importing a generated file leaves `mainloop()` under your control.
 
-```bash
-tkdesigner --template class $FILE_URL $FIGMA_TOKEN
-```
-
-To generate one app with Back/Next navigation across multiple Figma frames:
-
-```bash
-tkdesigner --template pages $FILE_URL $FIGMA_TOKEN
-```
-
-Generated apps can also apply a ttk theme:
-
-```bash
-tkdesigner --theme clam $FILE_URL $FIGMA_TOKEN
-```
-
-Generated `gui.py` files can be imported from another Python file without starting `mainloop()` automatically, so you can attach commands separately and regenerate the UI later. Use `-f` when you want the CLI to clear and regenerate an existing `build` directory.
+Use `-o DIRECTORY` to choose the parent of `build/`. With `--force`, a successful export replaces **everything** in that build folder. Keep custom code outside it.
 
 ## 🦋 Supporting Tkinter Designer
 
@@ -163,7 +149,7 @@ The possibilities are endless with Tkinter Designer, but here are a couple of GU
 Please let me know if Tkinter Designer was used to create your app. More illustrations will be
 beneficial for other people!
 
-(See: [Contact Me](#-contact-me)) or use [Show and Tell](https://github.com/ParthJadhav/Tkinter-Designer/discussions/categories/show-and-tell) section in Discussions.
+Share your project in [Show and Tell](https://github.com/ParthJadhav/Tkinter-Designer/discussions/categories/show-and-tell).
 
 ## 📄 License
 <!--- If you're not sure which open license to use see https://choosealicense.com/--->

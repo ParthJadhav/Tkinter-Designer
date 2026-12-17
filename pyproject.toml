@@ -1,40 +1,37 @@
-[tool.poetry]
+[project]
 name = "tkdesigner"
 version = "1.0.8"
-description = "CLI Package for Tkinter-Designer"
-authors = ["ParthJadhav <jadhavparth99@gmail.com>"]
+description = "Generate Tkinter applications and image assets from Figma designs"
+authors = [{name = "ParthJadhav", email = "jadhavparth99@gmail.com"}]
 license = "BSD-3-Clause"
 readme = "README.md"
-homepage = "https://github.com/ParthJadhav/Tkinter-Designer"
-repository = "https://github.com/ParthJadhav/Tkinter-Designer"
-documentation = "https://github.com/ParthJadhav/Tkinter-Designer"
-
+requires-python = ">=3.9,<4.0"
 keywords = ["tkinter", "drag-and-drop", "figma", "gui", "easy"]
-
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: BSD License",
-    "Operating System :: OS Independent"
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "requests>=2.31,<3",
+    "Jinja2>=3.1,<4",
+    "Pillow>=11,<13",
 ]
 
-[tool.poetry.urls]
+[project.urls]
+Homepage = "https://github.com/ParthJadhav/Tkinter-Designer"
+Repository = "https://github.com/ParthJadhav/Tkinter-Designer"
+Documentation = "https://github.com/ParthJadhav/Tkinter-Designer/blob/master/docs/instructions.md"
 "Bug Tracker" = "https://github.com/ParthJadhav/Tkinter-Designer/issues"
+"Figma API" = "https://developers.figma.com/docs/rest-api/file-endpoints/"
 
-[tool.poetry.dependencies]
-python = ">=3.9,<4.0"
-requests = ">=2.31,<3"
-Jinja2 = ">=3.1,<4"
-Pillow = ">=11,<13"
-urllib3 = ">=1.26.18,<2"
+[project.scripts]
+tkdesigner = "tkdesigner.cli:main"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.0"
 flake8 = "^7.0"
 pylint = "^3.0"
 
-[tool.poetry.scripts]
-tkdesigner = 'tkdesigner.cli:main'
-
 [build-system]
-requires = ["poetry-core>=1.0.0"]
+requires = ["poetry-core>=2.1,<3"]
 build-backend = "poetry.core.masonry.api"

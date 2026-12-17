@@ -20,7 +20,7 @@ If you have a problem, first search to see if anyone has solved it. Often times 
 
 I went on to search for any libraries or softwares which can solve this problem. And I found a repository -> [PySimpleGUI](https://github.com/PySimpleGUI/PySimpleGUI). I tried it and it was amazing. But I wanted to Automate stuff and do something fun. I didn't have an concrete idea on what and how to build. But wanted to create something which would make creating GUIs easier in Python.
 
-One day I was just surfing on Youtube and found this guy working with [Figma API](https://www.figma.com/developers/api). Figma is a web based graphic design software. And it's API was able to provide the data about the design file the user is working on.
+One day I was just surfing on Youtube and found this guy working with [Figma API](https://developers.figma.com/docs/rest-api/file-endpoints/). Figma is a web based graphic design software. And it's API was able to provide the data about the design file the user is working on.
 
 That gave me the idea to use Figma as the external tool for this project.
 
@@ -28,7 +28,7 @@ That gave me the idea to use Figma as the external tool for this project.
 
 Starting a project can sometimes be overwhelming. Sometimes we don't know where to start. Sometimes we are afraid of failures.Sometimes we don't know what to do next. It happens with everyone of us. The key is to just take that first step and start. It's not always easy to start. But it's always worth it.
 
-I went on to create `main.py` file. First thing I did was to write code to get Data from [FigmaAPI](https://www.figma.com/developers/api) and Print it. I now had a code which would get the data from Figma about a file that User designed.
+I went on to create `main.py` file. First thing I did was to write code to get Data from [FigmaAPI](https://developers.figma.com/docs/rest-api/file-endpoints/) and Print it. I now had a code which would get the data from Figma about a file that User designed.
 
 ## Creating elements
 
@@ -45,8 +45,12 @@ _Psuedocode ahead_
 
 ```python
 response = requests.get(
-    "https://www.figma.com/developers/api#files-endpoints + {FileID}"
-    )
+    f"https://api.figma.com/v1/files/{file_key}",
+    headers={"X-Figma-Token": os.environ["FIGMA_TOKEN"]},
+    timeout=30,
+    allow_redirects=False,
+)
+response.raise_for_status()
 ```
 
 The above code would store the response from Figma API in `response` variable. It would have all the data about the file.

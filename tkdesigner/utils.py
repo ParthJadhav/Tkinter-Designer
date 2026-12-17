@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import io
 import json
+from pathlib import Path
 import re
 from typing import Iterable, Optional
 from urllib.parse import parse_qs, unquote, urlparse
@@ -27,6 +28,16 @@ def find_between(s, first, last):
         return ""
 
 
+def build_path(directory: str) -> Path:
+    """Resolve the chosen parent without following a build symlink."""
+    if not directory.strip():
+        raise ValueError("Enter an output directory.")
+    output = Path(directory.strip()).expanduser().resolve() / "build"
+    if output.is_symlink() or (output.exists() and not output.is_dir()):
+        raise ValueError(f"`{output}` is a file or symbolic link. Choose another output directory.")
+    return output
+
+
 def parse_figma_url(value: str) -> FigmaFileReference:
     """Extract a Figma file key and optional selected node id from a URL."""
     value = value.strip()
@@ -38,17 +49,15 @@ def parse_figma_url(value: str) -> FigmaFileReference:
         parsed = urlparse(f"https://{value}")
 
     host = parsed.netloc.lower()
-    if host not in {"figma.com", "www.figma.com"}:
+    if parsed.scheme not in {"http", "https"} or host not in {"figma.com", "www.figma.com"}:
         raise ValueError("Invalid Figma URL host.")
 
     parts = [unquote(part) for part in parsed.path.split("/") if part]
-    file_key = None
-    for marker in ("file", "design"):
-        if marker in parts:
-            marker_index = parts.index(marker)
-            if marker_index + 1 < len(parts):
-                file_key = parts[marker_index + 1]
-                break
+    if len(parts) < 2 or parts[0] not in {"file", "design", "proto"}:
+        raise ValueError("Invalid Figma file URL.")
+    file_key = parts[1]
+    if len(parts) >= 4 and parts[2] == "branch":
+        file_key = parts[3]
 
     if not file_key or not re.fullmatch(r"[0-9A-Za-z]+", file_key):
         raise ValueError("Invalid Figma file URL.")
@@ -61,10 +70,6 @@ def parse_figma_url(value: str) -> FigmaFileReference:
     return FigmaFileReference(file_key=file_key, node_id=node_id)
 
 
-def _resampling_filter():
-    return getattr(getattr(Image, "Resampling", Image), "LANCZOS")
-
-
 def download_image(url, image_path, size=None):
     if not url or not isinstance(url, str):
         raise RuntimeError("Figma did not return an image URL for this element.")
@@ -72,19 +77,23 @@ def download_image(url, image_path, size=None):
     try:
         response = requests.get(url, timeout=30)
         response.raise_for_status()
-    except requests.ConnectionError as exc:
-        raise RuntimeError("Tkinter Designer requires internet access to download images.") from exc
-    except requests.RequestException as exc:
-        raise RuntimeError(f"Could not download image asset: {exc}") from exc
+    except requests.Timeout:
+        raise RuntimeError("The image download timed out. Please try again.") from None
+    except requests.RequestException:
+        # Signed asset URLs can contain credentials in their query strings.
+        raise RuntimeError("Could not download an image from Figma. Please try again.") from None
 
-    content = io.BytesIO(response.content)
-    im = Image.open(content).convert("RGBA")
+    try:
+        with Image.open(io.BytesIO(response.content)) as source:
+            im = source.convert("RGBA")
+    except (OSError, Image.DecompressionBombError) as exc:
+        raise RuntimeError("Figma returned an unreadable image.") from exc
     if size:
         width, height = size
         width = max(1, int(round(width)))
         height = max(1, int(round(height)))
         if im.size != (width, height):
-            im = im.resize((width, height), _resampling_filter())
+            im = im.resize((width, height), Image.Resampling.LANCZOS)
     with open(image_path, "wb") as file:
         im.save(file, format="PNG")
 

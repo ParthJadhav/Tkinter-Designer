@@ -1,15 +1,13 @@
-"""
-TKinter Designer command-line interface.
-"""
+"""Tkinter Designer command-line interface."""
 
-from tkdesigner.designer import Designer
-from tkdesigner.utils import parse_figma_url
-
-import os
-import logging
 import argparse
+import logging
+import os
+import sys
 
-from pathlib import Path
+from tkdesigner import __version__
+from tkdesigner.designer import Designer
+from tkdesigner.utils import build_path, parse_figma_url
 
 
 _verbose = os.getenv("TKDESIGNER_VERBOSE", "").strip().lower()
@@ -23,8 +21,9 @@ logging.basicConfig(level=log_level)
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Generate TKinter GUI code from Figma design.")
+        prog="tkdesigner", description="Generate Tkinter GUI code from a Figma design.")
 
+    parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument(
         "-o", "--output", type=str, default=".",
         help=(
@@ -33,8 +32,8 @@ def main():
     parser.add_argument(
         "-f", "--force", action="store_true",
         help=(
-            "If this flag is passed in, the output directory given "
-            "will be overwritten if it exists."))
+            "Replace the build subdirectory without prompting. "
+            "The previous build is removed after generation succeeds."))
     parser.add_argument(
         "-t", "--template", choices=("script", "class", "pages"), default="script",
         help=(
@@ -57,43 +56,40 @@ def main():
 
     args = parser.parse_args()
 
-    logging.basicConfig()
-    logging.info(f"args: {args}")
-
-    figma_reference = parse_figma_url(args.file_url)
+    try:
+        figma_reference = parse_figma_url(args.file_url)
+        output_path = build_path(args.output)
+    except (ValueError, OSError, RuntimeError) as exc:
+        parser.error(str(exc))
 
     token = (args.token or os.getenv("FIGMA_TOKEN", "")).strip()
     if not token:
         parser.error(
             "missing Figma token. If your Figma URL contains `?` or `&`, "
             "wrap the URL in quotes so your shell does not split it.")
-    output_path = Path(args.output.strip()).expanduser().resolve() / "build"
-    clean_output = args.force
+    logging.info("Generating %s template in %s", args.template, output_path)
+    try:
+        clean = args.force
+        if output_path.exists() and any(output_path.iterdir()) and not clean:
+            if not sys.stdin.isatty():
+                parser.error(f"Directory `{output_path}` is not empty. Use --force to replace it.")
+            response = input(f"Replace all contents of `{output_path}`? [y/N] ")
+            if response.strip().lower() not in ("y", "yes"):
+                parser.exit(1, "Aborted.\n")
+            clean = True
 
-    if output_path.exists() and not output_path.is_dir():
-        raise RuntimeError(
-            f"`{output_path}` already exists and is not a directory.\n"
-            "Hints: Input a different output directory "
-            "or remove that existing file.")
-    elif output_path.exists() and output_path.is_dir():
-        if tuple(output_path.glob('*')) and not args.force:
-            print(f"Directory `{output_path}` already exists.")
-            response = input("Do you want to continue and overwrite? [N/y] ")
-            if response.lower().strip() != "y":
-                print("Aborting!")
-                exit(-1)
-            clean_output = True
-
-    designer = Designer(
-        token,
-        figma_reference.file_key,
-        output_path,
-        node_id=figma_reference.node_id,
-        template_style=args.template,
-        theme=args.theme.strip(),
-    )
-    designer.design(clean=clean_output)
-    print(f"\nProject successfully generated at {output_path}.\n")
+        designer = Designer(
+            token,
+            figma_reference.file_key,
+            output_path,
+            node_id=figma_reference.node_id,
+            template_style=args.template,
+            theme=args.theme.strip(),
+        )
+        designer.design(clean=clean)
+    except (OSError, RuntimeError, ValueError, EOFError) as exc:
+        parser.exit(1, f"Generation failed: {exc}\n")
+    print(f"Project successfully generated at {output_path}.")
 
 
 if __name__ == "__main__":
