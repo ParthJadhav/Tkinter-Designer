@@ -1,14 +1,18 @@
-import tkdesigner.figma.endpoints as endpoints
-from tkdesigner.figma.frame import Frame
-
-from tkdesigner.template import CLASS_TEMPLATE, PAGES_TEMPLATE, TEMPLATE
-
+from copy import copy
 from pathlib import Path
 import shutil
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from jinja2 import Template
+
+from tkdesigner.figma.endpoints import Files
+from tkdesigner.figma.frame import Frame, IMAGE_PREFIXES, renderable_elements
+from tkdesigner.template import CLASS_TEMPLATE, PAGES_TEMPLATE, TEMPLATE
 
 
 FRAME_NODE_TYPES = {"FRAME", "COMPONENT", "COMPONENT_SET", "INSTANCE"}
-FRAME_CONTAINER_TYPES = {"CANVAS", "SECTION"}
+FRAME_CONTAINER_TYPES = {"CANVAS", "SECTION", "GROUP", "DOCUMENT"}
 
 
 class Designer:
@@ -23,8 +27,8 @@ class Designer:
         theme="",
     ):
         self.output_path = output_path
-        self.figma_file = endpoints.Files(token, file_key)
-        self.file_data = self.figma_file.get_file()
+        self.figma_file = Files(token, file_key)
+        self.file_data = self.figma_file.get_file(node_id)
         self.node_id = node_id
         self.template_style = template_style
         self.theme = theme
@@ -38,19 +42,16 @@ class Designer:
                 "No Figma frames were found. Select a frame in Figma, copy "
                 "its URL, and make sure the frame is not empty.")
 
-        frames = []
-        for frame_counter, frame_node in enumerate(frame_nodes):
-            frame = Frame(
-                frame_node,
-                self.figma_file,
-                self.output_path,
-                frame_counter,
-                theme=self.theme,
-            )
-            frame.page_index = frame_counter
-            frame.class_name = f"Page{frame_counter}"
-            frame.assets_rel_path = frame.assets_path.relative_to(self.output_path)
-            frames.append(frame)
+        layers = [list(renderable_elements(node.get("children"))) for node in frame_nodes]
+        if not any(layers):
+            raise RuntimeError("No visible layers were found. Check the selected frames and layer visibility.")
+        ids = [child["id"] for group in layers for child, kind in group if kind in IMAGE_PREFIXES]
+        urls = self.figma_file.get_images(ids, version=self.file_data.get("version")) if ids else {}
+        frames = [
+            Frame(node, self.figma_file, self.output_path, index,
+                  theme=self.theme, layers=layers[index], image_urls=urls)
+            for index, node in enumerate(frame_nodes)
+        ]
 
         if self.template_style == "pages":
             return [self._to_pages_code(frames)]
@@ -59,8 +60,6 @@ class Designer:
         return [frame.to_code(template) for frame in frames]
 
     def _to_pages_code(self, frames):
-        from jinja2 import Template
-
         return Template(PAGES_TEMPLATE).render(
             pages=frames,
             window=frames[0],
@@ -76,21 +75,18 @@ class Designer:
             if selected_node is None:
                 raise RuntimeError(
                     f"Node `{self.node_id}` was not found in the Figma file.")
-            if self._is_frame_node(selected_node):
-                return [selected_node]
             selected_frames = list(self._collect_frame_nodes(selected_node))
             if selected_frames:
                 return selected_frames
             raise RuntimeError(
-                f"Selected node `{self.node_id}` is not a frame and does not "
-                "contain any frames.")
+                f"Selected node `{self.node_id}` has no visible, non-empty frames. "
+                "Select a frame or page and copy its link.")
 
-        frame_nodes = []
-        for page in document.get("children", []):
-            frame_nodes.extend(self._collect_frame_nodes(page))
-        return frame_nodes
+        return list(self._collect_frame_nodes(document))
 
     def _collect_frame_nodes(self, node):
+        if not node.get("visible", True) or node.get("opacity") == 0:
+            return
         node_type = node.get("type")
         if self._is_frame_node(node):
             yield node
@@ -110,18 +106,42 @@ class Designer:
         return None
 
     def _is_frame_node(self, node):
-        return "absoluteBoundingBox" in node and node.get("type") in FRAME_NODE_TYPES and bool(node.get("children"))
+        return bool(node.get("absoluteBoundingBox")) and node.get("type") in FRAME_NODE_TYPES and bool(node.get("children"))
 
     def design(self, *, clean=False):
-        """Write code and assets to the specified directories."""
-        if clean and self.output_path.exists():
-            shutil.rmtree(self.output_path)
-        self.output_path.mkdir(parents=True, exist_ok=True)
+        """Generate and syntax-check the complete build before replacing prior output."""
+        output = self.output_path
+        if output.is_symlink() or (output.exists() and not output.is_dir()):
+            raise RuntimeError(f"Choose a regular output directory. Cannot write to {output}.")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=output.parent, prefix=".tkdesigner-") as temp:
+            staged = copy(self)
+            staged.output_path = Path(temp) / "build"
+            staged.output_path.mkdir()
+            for index, code in enumerate(staged.to_code()):
+                filename = "gui.py" if index == 0 else f"gui{index}.py"
+                compile(code, filename, "exec")
+                (staged.output_path / filename).write_text(code, encoding="utf-8")
 
-        code = self.to_code()
-        for index in range(len(code)):
-            # tutorials on youtube mention `python3 gui.py` added the below check to keep them valid
-            if (index == 0):
-                self.output_path.joinpath("gui.py").write_text(code[index], encoding='UTF-8')
+            if not output.exists():
+                staged.output_path.rename(output)
+            elif clean:
+                self._replace_build(staged.output_path)
             else:
-                self.output_path.joinpath(f"gui{index}.py").write_text(code[index], encoding='UTF-8')
+                # Library callers may keep unrelated files alongside generated code.
+                for path in staged.output_path.rglob("*"):
+                    target = output / path.relative_to(staged.output_path)
+                    if target.is_symlink():
+                        raise RuntimeError(f"Refusing to overwrite symbolic link `{target}`.")
+                shutil.copytree(staged.output_path, output, dirs_exist_ok=True)
+
+    def _replace_build(self, staged):
+        output = self.output_path
+        backup = output.with_name(f".tkdesigner-backup-{uuid4().hex}")
+        output.rename(backup)
+        try:
+            staged.rename(output)
+        except BaseException:
+            backup.rename(output)
+            raise
+        shutil.rmtree(backup)

@@ -1,4 +1,6 @@
-import os
+from PIL import Image
+import pytest
+
 from tkdesigner.constants import ASSETS_PATH
 from tkdesigner.utils import find_between, download_image, parse_figma_url
 
@@ -33,8 +35,24 @@ def test_parse_figma_url_supports_legacy_file_links():
     assert reference.node_id == "4:41"
 
 
-def test_download_image():
-    url = "https://www.python.org/static/opengraph-icon-200x200.png"
-    download_image(url, "test.png")
-    assert os.path.exists("test.png")
-    os.remove("test.png")
+def test_download_image(figma, tmp_path):
+    figma((200, figma.png, {}))
+    path = tmp_path / "test.png"
+    download_image("https://assets.example/test", path, size=(10.2, 5))
+    with Image.open(path) as image:
+        assert image.size == (10, 5)
+        assert image.mode == "RGBA"
+        assert image.getpixel((0, 0))[3] == 128
+
+
+@pytest.mark.parametrize("status", [200, 403])
+def test_download_failure_does_not_include_signed_url(figma, tmp_path, status):
+    figma((status, b"not an image", {}))
+    with pytest.raises(RuntimeError) as err:
+        download_image("https://assets.example/test?secret", tmp_path / "test.png")
+    assert "secret" not in str(err.value)
+
+
+def test_branch_and_prototype_links():
+    assert parse_figma_url("figma.com/design/ABC/branch/DEF/Title").file_key == "DEF"
+    assert parse_figma_url("https://figma.com/proto/ABC/Title?node-id=1-2").node_id == "1:2"

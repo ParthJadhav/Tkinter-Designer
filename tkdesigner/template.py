@@ -35,7 +35,7 @@ except ImportError:
 
 OUTPUT_PATH = Path(__file__).parent
 ASSETS_PATH = OUTPUT_PATH / Path(r"{{ assets_path }}")
-THEME = "{{ theme }}"
+THEME = {{ theme | tojson }}
 IMAGE_REFS = []
 
 
@@ -73,8 +73,8 @@ def enable_dpi_awareness():
 
 def center_window(window, width, height):
     window.update_idletasks()
-    x = int((window.winfo_screenwidth() - width) / 2)
-    y = int((window.winfo_screenheight() - height) / 2)
+    x = max(0, (window.winfo_screenwidth() - width) // 2)
+    y = max(0, (window.winfo_screenheight() - height) // 2)
     window.geometry(f"{width}x{height}+{x}+{y}")
 
 
@@ -156,9 +156,9 @@ canvas = Canvas(
 canvas.place(x=0, y=0)
 
 
-{%- for element in elements -%}
-    {{ element.to_code() }}
-{%- endfor -%}
+{% for element in elements %}
+{{ element.to_code() | trim }}
+{% endfor %}
 
 
 window.resizable(False, False)
@@ -192,9 +192,9 @@ class GeneratedApp:
         canvas = self.canvas
         canvas.place(x=0, y=0)
 
-        {%- for element in elements -%}
-            {{ element.to_code() | indent(8) }}
-        {%- endfor %}
+{% for element in elements %}
+{{ element.to_code() | trim | indent(8, true) }}
+{% endfor %}
 
         window.resizable(False, False)
 
@@ -212,6 +212,9 @@ if __name__ == "__main__":
 PAGES_TEMPLATE = COMMON_TEMPLATE_HEADER + """
 {% for page in pages %}
 class {{ page.class_name }}(Frame):
+    width = {{ page.width }}
+    height = {{ page.height }}
+
     def __init__(self, parent, controller):
         Frame.__init__(self, parent)
         self.controller = controller
@@ -230,9 +233,9 @@ class {{ page.class_name }}(Frame):
         )
         canvas.place(x=0, y=0)
 
-        {%- for element in page.elements -%}
-            {{ element.to_code() | indent(8) }}
-        {%- endfor %}
+{% for element in page.elements %}
+{{ element.to_code() | trim | indent(8, true) }}
+{% endfor %}
 
 
 {% endfor %}
@@ -254,23 +257,27 @@ class GeneratedApp:
             {{ page.class_name }}(self.container, self),
             {% endfor -%}
         ]
-        for page in self.pages:
-            page.place(x=0, y=0, width={{ window.width }}, height={{ window.height }})
-
-        self.show_page(0)
         if len(self.pages) > 1:
             self.previous_button = Button(window, text="< Back", command=self.previous_page)
-            self.previous_button.place(x=10, y={{ window.height }} - 42, width=80, height=32)
             self.next_button = Button(window, text="Next >", command=self.next_page)
-            self.next_button.place(x={{ window.width }} - 90, y={{ window.height }} - 42, width=80, height=32)
-            self.update_navigation()
+        self.show_page(0)
 
         window.resizable(False, False)
 
     def show_page(self, index):
         self.current_page = index
-        self.pages[index].tkraise()
-        self.update_navigation()
+        page = self.pages[index]
+        self.container.place(width=page.width, height=page.height)
+        page.place(x=0, y=0, width=page.width, height=page.height)
+        page.tkraise()
+        footer = 52 if len(self.pages) > 1 else 0
+        width = max(190, page.width) if footer else page.width
+        center_window(self.window, width, page.height + footer)
+        self.window.configure(bg=page.cget("bg"))
+        if footer:
+            self.previous_button.place(x=10, y=page.height + 10, width=80, height=32)
+            self.next_button.place(x=width - 90, y=page.height + 10, width=80, height=32)
+            self.update_navigation()
 
     def previous_page(self):
         if self.current_page > 0:
@@ -281,8 +288,6 @@ class GeneratedApp:
             self.show_page(self.current_page + 1)
 
     def update_navigation(self):
-        if not hasattr(self, "previous_button"):
-            return
         self.previous_button.configure(
             state=("disabled" if self.current_page == 0 else "normal"))
         self.next_button.configure(

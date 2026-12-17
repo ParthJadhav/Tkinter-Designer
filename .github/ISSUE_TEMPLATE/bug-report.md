@@ -7,7 +7,9 @@ assignees: ''
 
 ---
 
+Remove tokens, signed image URLs and private file links before posting.
+
 - Briefly describe the bug
-- Operating System
+- Operating system, Python version and `tkdesigner --version`
 - What is the expected behavior?
 - Please provide step by step instructions on how to reproduce the bug

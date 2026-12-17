@@ -7,13 +7,11 @@ assignees: ''
 
 ---
 
-How to Fix ?
+Check the [layer naming guide](https://github.com/ParthJadhav/Tkinter-Designer/blob/master/docs/instructions.md#formatting-1) and confirm the selected frame has visible layers.
 
-This issue happens due to Incorrect Naming
+If the issue persists, include the following details. Remove personal access tokens, signed image URLs and private file links.
 
-Try to fix it by reading the instruction carefully.
-
-If the issue still persists, create an issue with the following details included.
-
-1. Error Message
-2. Link to the Figma File
+1. Operating system, Python version and `tkdesigner --version`
+2. Steps to reproduce, including the selected layer type and template
+3. Expected output, actual output and any error message
+4. An optional public example that reproduces the issue

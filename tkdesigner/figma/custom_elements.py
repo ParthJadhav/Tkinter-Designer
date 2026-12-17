@@ -84,10 +84,16 @@ class Text(Vector):
         self.text_color = self.color()
         self.font, self.font_size, self.font_weight, self.font_slant = self.font_property()
         self.text = python_string_literal(self.characters)
+        align = self.style.get("textAlignHorizontal")
+        self.anchor, self.justify, offset = {
+            "CENTER": ("n", "center", self.width / 2),
+            "RIGHT": ("ne", "right", self.width),
+        }.get(align, ("nw", "left", 0))
+        self.x += offset
 
     @property
     def characters(self) -> str:
-        string: str = self.node.get("characters")
+        string: str = self.node.get("characters") or ""
         text_case: str = self.style.get("textCase", "ORIGINAL")
 
         if text_case == "UPPER":
@@ -120,7 +126,8 @@ class Text(Vector):
         if font_name is None:
             font_name = "Arial"
 
-        font_name = font_name.replace("-", " ")
+        if not style.get("fontFamily"):
+            font_name = font_name.replace("-", " ")
         font_size = style.get("fontSize", 12)
         font_weight = "bold" if style.get("fontWeight", 400) >= 600 else "normal"
         font_slant = "italic" if style.get("italic") else "roman"
@@ -131,10 +138,11 @@ class Text(Vector):
 canvas.create_text(
     {self.x},
     {self.y},
-    anchor="nw",
+    anchor="{self.anchor}",
+    justify="{self.justify}",
     text={self.text},
     fill="{self.text_color}",
-    font=("{self.font}", {int(self.font_size)} * -1, "{self.font_weight}", "{self.font_slant}")
+    font=({python_string_literal(self.font)}, {int(self.font_size)} * -1, "{self.font_weight}", "{self.font_slant}")
 )
 """
 
@@ -179,15 +187,14 @@ class TextEntry(Vector):
         self.bg_color = self.color()
         self.fg_color = contrasting_text_color(self.bg_color)
 
-        corner_radius = self.get("cornerRadius", 0)
-        corner_radius = min(corner_radius, height / 2)
-        self.entry_width = width - (corner_radius * 2)
-        self.entry_height = height - 2
+        corner_radius = max(0, min(self.get("cornerRadius") or 0, height / 2, (width - 1) / 2))
+        self.entry_width = max(1, width - (corner_radius * 2))
+        self.entry_height = max(1, height - 2)
 
         self.entry_x, self.entry_y = self.position(frame)
         self.entry_x += corner_radius
 
-        self.entry_type = TEXT_INPUT_ELEMENT_TYPES.get(self.get("name", "").lower())
+        self.entry_type = TEXT_INPUT_ELEMENT_TYPES[self.name.strip().lower()]
 
     def to_code(self):
         return f"""
@@ -231,7 +238,7 @@ class NativeWidget(Rectangle):
 class CheckButton(NativeWidget):
     def to_code(self):
         return f"""
-check_var_{self.id_} = BooleanVar(value=False)
+check_var_{self.id_} = BooleanVar(master=window, value=False)
 checkbutton_{self.id_} = Checkbutton(
     window,
     text="",
@@ -241,6 +248,7 @@ checkbutton_{self.id_} = Checkbutton(
     borderwidth=0,
     highlightthickness=0
 )
+checkbutton_{self.id_}.variable = check_var_{self.id_}
 checkbutton_{self.id_}.place(
     x={self.x},
     y={self.y},
@@ -253,7 +261,9 @@ checkbutton_{self.id_}.place(
 class RadioButton(NativeWidget):
     def to_code(self):
         return f"""
-radio_var_{self.id_} = StringVar(value="")
+if not hasattr(window, "radio_var"):
+    window.radio_var = StringVar(master=window, value="")
+radio_var_{self.id_} = window.radio_var
 radiobutton_{self.id_} = Radiobutton(
     window,
     text="",
@@ -302,7 +312,7 @@ listbox_{self.id_}.place(
 class ToggleButton(CheckButton):
     def to_code(self):
         return f"""
-toggle_var_{self.id_} = BooleanVar(value=False)
+toggle_var_{self.id_} = BooleanVar(master=window, value=False)
 togglebutton_{self.id_} = Checkbutton(
     window,
     text="",
@@ -313,6 +323,7 @@ togglebutton_{self.id_} = Checkbutton(
     borderwidth=0,
     highlightthickness=0
 )
+togglebutton_{self.id_}.variable = toggle_var_{self.id_}
 togglebutton_{self.id_}.place(
     x={self.x},
     y={self.y},

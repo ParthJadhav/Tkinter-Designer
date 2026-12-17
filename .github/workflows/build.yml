@@ -40,7 +40,7 @@ jobs:
           poetry run flake8
 
       - name: Test
-        run: poetry run pytest
+        run: xvfb-run -a poetry run pytest
 
   # Build & check distributions on every run
   build:

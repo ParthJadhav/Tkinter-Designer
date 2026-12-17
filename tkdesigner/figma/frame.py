@@ -1,268 +1,164 @@
-from ..constants import ASSETS_PATH
-from ..utils import download_image, paint_to_hex
-
-from .node import Node
-from .endpoints import FigmaAPIError
-from .vector_elements import Line, Rectangle, UnknownElement
-from .custom_elements import (
-    Button,
-    ButtonHover,
-    CheckButton,
-    ComboBox,
-    Image,
-    ListBox,
-    RadioButton,
-    RasterElement,
-    Text,
-    TextEntry,
-    ToggleButton,
-    Table,
-    TabView,
-)
+import logging
+from collections import Counter
+from math import isfinite
 
 from jinja2 import Template
-from pathlib import Path
+
+from ..constants import ASSETS_PATH
+from ..utils import download_image, paint_to_hex
+from .custom_elements import (
+    Button, ButtonHover, CheckButton, ComboBox, Image, ListBox, RadioButton,
+    RasterElement, Table, TabView, Text, TextEntry, ToggleButton,
+)
+from .endpoints import FigmaAPIError
+from .node import Node
+from .vector_elements import Line, Rectangle, UnknownElement
+
+
+NAMED_ELEMENTS = {
+    "button": Button,
+    "buttonhover": ButtonHover,
+    "textbox": TextEntry,
+    "textarea": TextEntry,
+    "image": Image,
+    "rectangle": Rectangle,
+    "line": Line,
+    "checkbox": CheckButton,
+    "checkbutton": CheckButton,
+    "radiobutton": RadioButton,
+    "radio": RadioButton,
+    "combobox": ComboBox,
+    "listbox": ListBox,
+    "toggle": ToggleButton,
+    "togglebutton": ToggleButton,
+    "table": Table,
+    "tabview": TabView,
+    "tabs": TabView,
+    "notebook": TabView,
+}
+SHAPES = {"rectangle": Rectangle, "line": Line, "text": Text}
+CONTAINERS = {"frame", "group", "section", "component", "component_set", "instance"}
+IMAGE_PREFIXES = {
+    Button: "button", ButtonHover: "button_hover", TextEntry: "entry",
+    Image: "image", RasterElement: "element",
+}
+
+
+def validate_bounds(node):
+    box = node["absoluteBoundingBox"]
+    if not isinstance(box, dict) or not all(
+        isinstance(box.get(key), (int, float)) and isfinite(box[key])
+        for key in ("x", "y", "width", "height")
+    ):
+        raise FigmaAPIError(f"Invalid dimensions for layer `{node.get('id')}`.")
+
+
+def renderable_elements(children):
+    """Use the same layer classification for export planning and rendering."""
+    for child in children or []:
+        if not child.get("visible", True) or child.get("opacity") == 0:
+            continue
+        name = child.get("name", "").strip().lower()
+        node_type = child.get("type", "").lower()
+        kind = NAMED_ELEMENTS.get(name) or SHAPES.get(node_type)
+        if kind is None and node_type in CONTAINERS and child.get("children"):
+            yield from renderable_elements(child["children"])
+            continue
+        if not child.get("absoluteBoundingBox"):
+            continue
+        validate_bounds(child)
+        if kind is Rectangle and any(
+            p.get("visible", True) and p.get("type") != "SOLID" for p in child.get("fills") or []
+        ):
+            kind = RasterElement
+        yield child, kind or RasterElement
 
 
 class Frame(Node):
-    def __init__(self, node, figma_file, output_path, frameCount=0, *, theme=""):
+    def __init__(self, node, figma_file, output_path, frameCount=0, *, theme="", layers=None, image_urls=None):
         super().__init__(node)
-
+        validate_bounds(node)
         self.width, self.height = self.size()
         self.bg_color = self.color()
-
-        self.counter = {}
+        self.figma_file = figma_file
+        self.counter = Counter()
         self.hover_targets = {}
         self.theme = theme
-
-        self.figma_file = figma_file
-
-        self.output_path: Path = output_path
-        self.assets_path: Path = output_path / ASSETS_PATH / f"frame{frameCount}"
-
-        self.output_path.mkdir(parents=True, exist_ok=True)
+        self.output_path = output_path
+        self.assets_path = output_path / ASSETS_PATH / f"frame{frameCount}"
         self.assets_path.mkdir(parents=True, exist_ok=True)
+        self.assets_rel_path = self.assets_path.relative_to(output_path).as_posix()
+        self.class_name = f"Page{frameCount}"
 
+        if layers is None:
+            layers = list(renderable_elements(node.get("children")))
+        if image_urls is None:
+            ids = [child["id"] for child, kind in layers if kind in IMAGE_PREFIXES]
+            image_urls = figma_file.get_images(ids) if ids else {}
+
+        # Hover handlers must be emitted after their buttons even in reverse layer order.
         self.elements = [
-            self.create_element(child)
-            for child in self.iter_renderable_children(self.children)
+            self.create_element(child, kind, image_urls)
+            for child, kind in sorted(layers, key=lambda layer: layer[1] is ButtonHover)
         ]
-
-    def iter_renderable_children(self, children):
-        for child in children or []:
-            node = Node(child)
-            if not node.visible or "absoluteBoundingBox" not in child:
-                continue
-
-            name = child.get("name", "").strip().lower()
-            node_type = child.get("type", "").strip().lower()
-            has_children = bool(child.get("children"))
-
-            if self.is_supported_element(name, node_type):
-                yield child
-            elif has_children and node_type in {
-                "frame",
-                "group",
-                "section",
-                "component",
-                "component_set",
-                "instance",
-            }:
-                yield from self.iter_renderable_children(child.get("children"))
-            else:
-                yield child
-
-    def is_supported_element(self, element_name, element_type):
-        if element_name in {
-            "button",
-            "buttonhover",
-            "textbox",
-            "textarea",
-            "image",
-            "rectangle",
-            "line",
-            "checkbox",
-            "checkbutton",
-            "radiobutton",
-            "radio",
-            "combobox",
-            "listbox",
-            "toggle",
-            "togglebutton",
-            "table",
-            "tabview",
-            "tabs",
-            "notebook",
-        }:
-            return True
-        return element_type in {"rectangle", "line", "text"}
-
-    def element_size(self, element):
-        bbox = element["absoluteBoundingBox"]
-        return bbox["width"], bbox["height"]
-
-    def download_element_image(self, element, file_name):
-        item_id = element["id"]
-        image_url = self.figma_file.get_image(item_id)
-        image_path = self.assets_path / file_name
-        download_image(image_url, image_path, size=self.element_size(element))
-        return image_path.relative_to(self.assets_path)
-
-    def create_element(self, element):  # noqa: C901
-        element_name = element["name"].strip().lower()
-        element_type = element["type"].strip().lower()
-
-        print(
-            "Creating Element "
-            f"{{ name: {element_name}, type: {element_type} }}"
-        )
-
-        if element_name == "button":
-            self.counter[Button] = self.counter.get(Button, 0) + 1
-
-            image_path = self.download_element_image(
-                element, f"button_{self.counter[Button]}.png")
-
-            return Button(
-                element, self, image_path, id_=f"{self.counter[Button]}")
-
-        # EXPERIMENTAL FEATURE
-        elif element_name == "buttonhover":
-            self.counter[ButtonHover] = self.counter.get(ButtonHover, 0) + 1
-
-            image_path = self.download_element_image(
-                element, f"button_hover_{self.counter[ButtonHover]}.png")
-
-            return ButtonHover(
-                element, self, image_path)
-
-        elif element_name in ("textbox", "textarea"):
-            self.counter[TextEntry] = self.counter.get(TextEntry, 0) + 1
-
-            image_path = self.download_element_image(
-                element, f"entry_{self.counter[TextEntry]}.png")
-
-            return TextEntry(
-                element, self, image_path, id_=f"{self.counter[TextEntry]}")
-
-        elif element_name == "image":
-            self.counter[Image] = self.counter.get(Image, 0) + 1
-
-            image_path = self.download_element_image(
-                element, f"image_{self.counter[Image]}.png")
-
-            return Image(
-                element, self, image_path, id_=f"{self.counter[Image]}")
-
-        elif element_name in ("checkbox", "checkbutton"):
-            self.counter[CheckButton] = self.counter.get(CheckButton, 0) + 1
-            return CheckButton(
-                element, self, id_=f"{self.counter[CheckButton]}")
-
-        elif element_name in ("radiobutton", "radio"):
-            self.counter[RadioButton] = self.counter.get(RadioButton, 0) + 1
-            return RadioButton(
-                element, self, id_=f"{self.counter[RadioButton]}")
-
-        elif element_name == "combobox":
-            self.counter[ComboBox] = self.counter.get(ComboBox, 0) + 1
-            return ComboBox(
-                element, self, id_=f"{self.counter[ComboBox]}")
-
-        elif element_name == "listbox":
-            self.counter[ListBox] = self.counter.get(ListBox, 0) + 1
-            return ListBox(
-                element, self, id_=f"{self.counter[ListBox]}")
-
-        elif element_name in ("toggle", "togglebutton"):
-            self.counter[ToggleButton] = self.counter.get(ToggleButton, 0) + 1
-            return ToggleButton(
-                element, self, id_=f"{self.counter[ToggleButton]}")
-
-        elif element_name == "table":
-            self.counter[Table] = self.counter.get(Table, 0) + 1
-            return Table(
-                element, self, id_=f"{self.counter[Table]}")
-
-        elif element_name in ("tabview", "tabs", "notebook"):
-            self.counter[TabView] = self.counter.get(TabView, 0) + 1
-            return TabView(
-                element, self, id_=f"{self.counter[TabView]}")
-
-        if element_name == "rectangle" or element_type == "rectangle":
-            return Rectangle(element, self)
-
-        if element_name == "line" or element_type == "line":
-            return Line(element, self)
-
-        elif element_type == "text":
-            return Text(element, self)
-
-        else:
-            try:
-                self.counter[RasterElement] = self.counter.get(RasterElement, 0) + 1
-                image_path = self.download_element_image(
-                    element, f"element_{self.counter[RasterElement]}.png")
-                return RasterElement(
-                    element, self, image_path, id_=f"{self.counter[RasterElement]}")
-            except FigmaAPIError as exc:
-                if "could not export image data" not in str(exc):
-                    raise
-                print(
-                    f"Element with the name: `{element_name}` cannot be parsed. "
-                    "Would be displayed as Black Rectangle")
-                return UnknownElement(element, self)
 
     @property
     def children(self):
-        # TODO: Convert nodes to Node objects before returning a list of them.
         return self.node.get("children")
 
-    def color(self) -> str:
-        """Returns HEX form of element RGB color (str)."""
-        return paint_to_hex(self.node.get("fills"), fallback="#FFFFFF")
+    def size(self):
+        box = self.node["absoluteBoundingBox"]
+        return max(1, round(box["width"])), max(1, round(box["height"]))
 
-    def size(self) -> tuple:
-        """Returns element dimensions as width (int) and height (int)
-        """
-        bbox = self.node["absoluteBoundingBox"]
-        width = bbox["width"]
-        height = bbox["height"]
-        return int(width), int(height)
+    def color(self):
+        return paint_to_hex(self.node.get("fills"))
+
+    def create_element(self, element, kind, image_urls):
+        if kind in (Rectangle, Line, Text):
+            return kind(element, self)
+
+        self.counter[kind] += 1
+        index = str(self.counter[kind])
+        if kind not in IMAGE_PREFIXES:
+            return kind(element, self, id_=index)
+
+        item_id = element["id"]
+        url = image_urls[item_id]
+        if url is None:
+            if kind is RasterElement:
+                logging.warning("Figma could not render %s. Using a black rectangle.", item_id)
+                return UnknownElement(element, self)
+            raise FigmaAPIError(f"Figma could not export image data for {kind.__name__} `{item_id}`.")
+
+        filename = f"{IMAGE_PREFIXES[kind]}_{index}.png"
+        bbox = element["absoluteBoundingBox"]
+        download_image(url, self.assets_path / filename, size=(bbox["width"], bbox["height"]))
+        if kind is ButtonHover:
+            return kind(element, self, filename)
+        return kind(element, self, filename, id_=index)
 
     def to_code(self, template):
-        t = Template(template)
-        assets_path = self.assets_path.relative_to(self.output_path)
-        return t.render(
+        return Template(template).render(
             window=self,
             elements=self.elements,
-            assets_path=assets_path,
+            assets_path=self.assets_rel_path,
             theme=self.theme,
         )
 
 
-# Frame Subclasses
-
-
 class Group(Frame):
-    def __init__(self, node):
-        super().__init__(node)
+    pass
 
 
 class Component(Frame):
-    def __init__(self, node):
-        super().__init__(node)
+    pass
 
 
 class ComponentSet(Frame):
-    def __init__(self, node):
-        super().__init__(node)
+    pass
 
 
 class Instance(Frame):
-    def __init__(self, node):
-        super().__init__(node)
-
     @property
     def component_id(self) -> str:
-        self.node.get("componentId")
+        return self.node.get("componentId")

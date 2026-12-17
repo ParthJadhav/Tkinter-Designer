@@ -95,20 +95,20 @@ canvas.create_rectangle(
 
 
 class Line(Rectangle):
-    def __init__(self, node, frame):
-        super().__init__(node, frame)
-
     def color(self) -> str:
-        """Returns HEX form of element RGB color (str)."""
-        return paint_to_hex(self.node.get("strokes"), fallback="#FFFFFF")
+        return paint_to_hex(self.node.get("strokes"), fallback="#000000")
 
-    def size(self):
-        width, height = super().size()
-        return width + self.node["strokeWeight"], height + self.node["strokeWeight"]
-
-    def position(self, frame):
-        x, y = super().position(frame)
-        return x - self.node["strokeWeight"], y - self.node["strokeWeight"]
+    def to_code(self):
+        weight = float(self.node.get("strokeWeight") or 1)
+        return f"""
+canvas.create_line(
+    {self.x},
+    {self.y},
+    {self.x + self.width},
+    {self.y + self.height},
+    width={weight},
+    fill="{self.fill_color}")
+"""
 
 
 class UnknownElement(Vector):

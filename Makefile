@@ -26,7 +26,7 @@ build: lint test
 precommit: lint test
 
 cli:
-	poetry run tkdesigner ${FIGMA_PROJECT_URL} ${FIGMA_TOKEN} -f
+	poetry run tkdesigner "$$FIGMA_PROJECT_URL" -f
 
 gui:
 	poetry run python gui/gui.py
