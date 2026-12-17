@@ -1,6 +1,6 @@
 [project]
 name = "tkdesigner"
-version = "1.0.8"
+version = "1.1.0"
 description = "Generate Tkinter applications and image assets from Figma designs"
 authors = [{name = "ParthJadhav", email = "jadhavparth99@gmail.com"}]
 license = "BSD-3-Clause"
