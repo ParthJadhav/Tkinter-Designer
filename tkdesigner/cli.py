@@ -7,7 +7,7 @@ import sys
 
 from tkdesigner import __version__
 from tkdesigner.designer import Designer
-from tkdesigner.utils import build_path, parse_figma_url
+from tkdesigner.utils import build_path, check_output_writable, parse_figma_url
 
 
 _verbose = os.getenv("TKDESIGNER_VERBOSE", "").strip().lower()
@@ -78,6 +78,7 @@ def main():
                 parser.exit(1, "Aborted.\n")
             clean = True
 
+        check_output_writable(output_path)
         designer = Designer(
             token,
             figma_reference.file_key,
