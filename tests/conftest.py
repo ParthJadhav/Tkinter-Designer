@@ -16,8 +16,11 @@ def figma(monkeypatch):
     def install(*responses):
         def get(url, **kwargs):
             calls.append((url, kwargs))
+            result = next(queue)
+            if isinstance(result, Exception):
+                raise result
             response = requests.Response()
-            status, body, headers = next(queue)
+            status, body, headers = result
             response.status_code = status
             response.headers.update(headers)
             response._content = body if isinstance(body, bytes) else json.dumps(body).encode()

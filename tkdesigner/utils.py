@@ -5,11 +5,14 @@ import io
 import json
 from pathlib import Path
 import re
+import time
 from typing import Iterable, Optional
 from urllib.parse import parse_qs, unquote, urlparse
 
 import requests
 from PIL import Image
+
+IMAGE_RETRY_DELAYS = (0.5, 1)
 
 
 @dataclass(frozen=True)
@@ -70,21 +73,39 @@ def parse_figma_url(value: str) -> FigmaFileReference:
     return FigmaFileReference(file_key=file_key, node_id=node_id)
 
 
+def _is_transient(exc) -> bool:
+    if isinstance(exc, requests.HTTPError):
+        return exc.response.status_code >= 500
+    return isinstance(exc, (requests.ConnectionError, requests.exceptions.ChunkedEncodingError))
+
+
+def fetch_image(url) -> bytes:
+    """Download an image, retrying brief failures: a failed build costs new Figma API requests."""
+    timeouts = 0
+    for delay in (*IMAGE_RETRY_DELAYS, None):
+        try:
+            response = requests.get(url, timeout=30)
+            response.raise_for_status()
+            return response.content
+        except requests.Timeout:
+            # Each timeout has already waited 30 seconds, so only retry one.
+            timeouts += 1
+            if delay is None or timeouts > 1:
+                raise RuntimeError("The image download timed out. Please try again.") from None
+        except requests.RequestException as exc:
+            if delay is None or not _is_transient(exc):
+                # Signed asset URLs can contain credentials in their query strings.
+                raise RuntimeError("Could not download an image from Figma. Please try again.") from None
+        time.sleep(delay)
+
+
 def download_image(url, image_path, size=None):
     if not url or not isinstance(url, str):
         raise RuntimeError("Figma did not return an image URL for this element.")
 
+    content = fetch_image(url)
     try:
-        response = requests.get(url, timeout=30)
-        response.raise_for_status()
-    except requests.Timeout:
-        raise RuntimeError("The image download timed out. Please try again.") from None
-    except requests.RequestException:
-        # Signed asset URLs can contain credentials in their query strings.
-        raise RuntimeError("Could not download an image from Figma. Please try again.") from None
-
-    try:
-        with Image.open(io.BytesIO(response.content)) as source:
+        with Image.open(io.BytesIO(content)) as source:
             im = source.convert("RGBA")
     except (OSError, Image.DecompressionBombError) as exc:
         raise RuntimeError("Figma returned an unreadable image.") from exc

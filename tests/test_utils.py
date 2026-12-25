@@ -1,5 +1,8 @@
+import traceback
+
 from PIL import Image
 import pytest
+import requests
 
 from tkdesigner.constants import ASSETS_PATH
 from tkdesigner.utils import find_between, download_image, parse_figma_url
@@ -51,6 +54,46 @@ def test_download_failure_does_not_include_signed_url(figma, tmp_path, status):
     with pytest.raises(RuntimeError) as err:
         download_image("https://assets.example/test?secret", tmp_path / "test.png")
     assert "secret" not in str(err.value)
+
+
+SIGNED_URL = "https://assets.example/test?secret"
+SERVER_ERROR = (503, b"", {})
+TIMEOUT = requests.ReadTimeout(SIGNED_URL)
+DISCONNECT = requests.ConnectionError(SIGNED_URL)
+INCOMPLETE = requests.exceptions.ChunkedEncodingError(SIGNED_URL)
+
+
+@pytest.mark.parametrize("failures", [
+    [SERVER_ERROR], [TIMEOUT], [DISCONNECT], [INCOMPLETE], [SERVER_ERROR, DISCONNECT], [TIMEOUT, INCOMPLETE],
+])
+def test_download_retries_transient_failures(figma, tmp_path, monkeypatch, failures):
+    delays = []
+    monkeypatch.setattr("time.sleep", delays.append)
+    calls = figma(*failures, (200, figma.png, {}))
+    download_image(SIGNED_URL, tmp_path / "test.png")
+    assert (tmp_path / "test.png").exists()
+    assert calls == [(SIGNED_URL, {"timeout": 30})] * (len(failures) + 1)
+    assert delays == [0.5, 1][:len(failures)]
+
+
+@pytest.mark.parametrize("failure, attempts, message", [
+    (SERVER_ERROR, 3, "Could not download an image from Figma. Please try again."),
+    (DISCONNECT, 3, "Could not download an image from Figma. Please try again."),
+    (TIMEOUT, 2, "The image download timed out. Please try again."),
+    ((403, b"", {}), 1, "Could not download an image from Figma. Please try again."),
+    ((404, b"", {}), 1, "Could not download an image from Figma. Please try again."),
+    ((200, b"corrupt", {}), 1, "Figma returned an unreadable image."),
+])
+def test_download_attempts_are_bounded(figma, tmp_path, monkeypatch, failure, attempts, message):
+    delays = []
+    monkeypatch.setattr("time.sleep", delays.append)
+    calls = figma(*[failure] * 4)
+    with pytest.raises(RuntimeError) as err:
+        download_image(SIGNED_URL, tmp_path / "test.png")
+    assert str(err.value) == message
+    assert "secret" not in "".join(traceback.format_exception(err.type, err.value, err.tb))
+    assert len(calls) == attempts
+    assert delays == [0.5, 1][:attempts - 1]
 
 
 def test_branch_and_prototype_links():
