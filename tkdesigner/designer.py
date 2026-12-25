@@ -6,7 +6,8 @@ from uuid import uuid4
 
 from jinja2 import Template
 
-from tkdesigner.figma.endpoints import Files
+from tkdesigner.figma.custom_elements import RasterElement
+from tkdesigner.figma.endpoints import FigmaAPIError, Files
 from tkdesigner.figma.frame import Frame, IMAGE_PREFIXES, renderable_elements
 from tkdesigner.template import CLASS_TEMPLATE, PAGES_TEMPLATE, TEMPLATE
 from tkdesigner.utils import download_images
@@ -14,6 +15,21 @@ from tkdesigner.utils import download_images
 
 FRAME_NODE_TYPES = {"FRAME", "COMPONENT", "COMPONENT_SET", "INSTANCE"}
 FRAME_CONTAINER_TYPES = {"CANVAS", "SECTION", "GROUP", "DOCUMENT"}
+MAX_REPORTED_LAYERS = 20
+
+
+def check_exports(layers, urls):
+    """Report every required layer Figma couldn't export, since each rerun spends API quota."""
+    missing = [
+        f"{kind.__name__} `{child['id']}`"
+        for group in layers for child, kind in group
+        if kind in IMAGE_PREFIXES and kind is not RasterElement and urls[child["id"]] is None
+    ]
+    if missing:
+        names = ", ".join(missing[:MAX_REPORTED_LAYERS])
+        extra = len(missing) - MAX_REPORTED_LAYERS
+        more = f" and {extra} more" if extra > 0 else ""
+        raise FigmaAPIError(f"Figma could not export image data for {names}{more}.")
 
 
 class Designer:
@@ -48,6 +64,7 @@ class Designer:
             raise RuntimeError("No visible layers were found. Check the selected frames and layer visibility.")
         ids = [child["id"] for group in layers for child, kind in group if kind in IMAGE_PREFIXES]
         urls = self.figma_file.get_images(ids, version=self.file_data.get("version")) if ids else {}
+        check_exports(layers, urls)
         downloads = []
         frames = [
             Frame(node, self.figma_file, self.output_path, index,
