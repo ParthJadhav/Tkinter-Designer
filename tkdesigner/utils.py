@@ -1,10 +1,14 @@
 """Small utility functions."""
 
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import io
+from itertools import islice
 import json
 from pathlib import Path
 import re
+from threading import Event
 import time
 from typing import Iterable, Optional
 from urllib.parse import parse_qs, unquote, urlparse
@@ -13,6 +17,7 @@ import requests
 from PIL import Image
 
 IMAGE_RETRY_DELAYS = (0.5, 1)
+MAX_IMAGE_DOWNLOADS = 8
 
 
 @dataclass(frozen=True)
@@ -79,8 +84,14 @@ def _is_transient(exc) -> bool:
     return isinstance(exc, (requests.ConnectionError, requests.exceptions.ChunkedEncodingError))
 
 
-def fetch_image(url) -> bytes:
-    """Download an image, retrying brief failures: a failed build costs new Figma API requests."""
+def fetch_image(url, stop=None) -> bytes:
+    """Download an image, retrying brief failures: a failed build costs new Figma API requests.
+
+    Setting the `stop` event prevents further retries.
+    """
+    if not url or not isinstance(url, str):
+        raise RuntimeError("Figma did not return an image URL for this element.")
+
     timeouts = 0
     for delay in (*IMAGE_RETRY_DELAYS, None):
         try:
@@ -97,13 +108,37 @@ def fetch_image(url) -> bytes:
                 # Signed asset URLs can contain credentials in their query strings.
                 raise RuntimeError("Could not download an image from Figma. Please try again.") from None
         time.sleep(delay)
+        if stop and stop.is_set():
+            raise RuntimeError("The image download was stopped.")
 
 
 def download_image(url, image_path, size=None):
-    if not url or not isinstance(url, str):
-        raise RuntimeError("Figma did not return an image URL for this element.")
+    _save_image(fetch_image(url), image_path, size)
 
-    content = fetch_image(url)
+
+def download_images(downloads):
+    """Fetch (url, path, size) images in parallel, but decode and save them one at a time.
+
+    Finishing in order keeps errors deterministic, and starting a download only after
+    saving an image limits how many fetched images are held in memory.
+    """
+    if not downloads:
+        return
+    stop = Event()
+    # Leaving the pool waits for running downloads, including after an error.
+    with ThreadPoolExecutor(MAX_IMAGE_DOWNLOADS) as pool:
+        remaining = ((pool.submit(fetch_image, url, stop), path, size) for url, path, size in downloads)
+        running = deque(islice(remaining, MAX_IMAGE_DOWNLOADS))
+        try:
+            while running:
+                future, path, size = running.popleft()
+                _save_image(future.result(), path, size)
+                running.extend(islice(remaining, 1))
+        finally:
+            stop.set()
+
+
+def _save_image(content, image_path, size):
     try:
         with Image.open(io.BytesIO(content)) as source:
             im = source.convert("RGBA")
