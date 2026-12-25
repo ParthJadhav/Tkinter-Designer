@@ -14,6 +14,9 @@ on:
 permissions:
   contents: read
 
+env:
+  POETRY_VERSION: "2.5.3"
+
 jobs:
   # Flake8 & Pytest
   lint_and_test:
@@ -25,41 +28,49 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: latest-known
+          enable-cache: false
           python-version: ${{ matrix.python-version }}
+          activate-environment: true
+          venv-path: ${{ runner.temp }}/venv
+      - name: Install locked dependencies
+        run: uvx "poetry@$POETRY_VERSION" install
 
       - name: Lint
         run: |
-          pipx install poetry
-          poetry install
           # stop the build if there are Python syntax errors or undefined names
           echo "Flake8 Syntax Error Check"
-          poetry run flake8 --count --select=E9,F63,F7,F82 --show-source --statistics
+          flake8 --count --select=E9,F63,F7,F82 --show-source --statistics
           # stop the build if the conventions in .flake8 fail
-          poetry run flake8
+          flake8
 
       - name: Test
-        run: xvfb-run -a poetry run pytest
+        run: |
+          # Fail instead of silently skipping the GUI tests if Tk is missing.
+          python -c "import tkinter"
+          xvfb-run -a pytest
 
   # Build & check distributions on every run
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: latest-known
+          enable-cache: false
           python-version: "3.12"
       - name: Build & check
         run: |
-          pipx install poetry
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             # release tag must match the version in pyproject.toml
-            test "$(poetry version -s)" = "${GITHUB_REF_NAME#v}"
+            version=$(uvx "poetry@$POETRY_VERSION" version -s)
+            test "$version" = "${GITHUB_REF_NAME#v}"
           fi
-          poetry build
-          python -m pip install twine
-          python -m twine check --strict dist/*
+          uvx "poetry@$POETRY_VERSION" build
+          uvx twine check --strict dist/*
       - uses: actions/upload-artifact@v4
         with:
           name: dist
