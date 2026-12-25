@@ -12,6 +12,7 @@ from threading import Event
 import time
 from typing import Iterable, Optional
 from urllib.parse import parse_qs, unquote, urlparse
+from uuid import uuid4
 
 import requests
 from PIL import Image
@@ -44,6 +45,25 @@ def build_path(directory: str) -> Path:
     if output.is_symlink() or (output.exists() and not output.is_dir()):
         raise ValueError(f"`{output}` is a file or symbolic link. Choose another output directory.")
     return output
+
+
+def check_output_writable(output: Path) -> None:
+    """Fail before any Figma request if the build folder clearly can't be created.
+
+    This is only an early hint: generation still handles its own write errors.
+    """
+    for folder in output.parents:
+        if folder.exists():
+            break
+    # Generation stages the build in a new folder here, so try the same thing.
+    # os.access and tempfile are both unreliable for this on Windows.
+    probe = folder / f".tkdesigner-{uuid4().hex}"
+    try:
+        probe.mkdir()
+        probe.rmdir()
+    except OSError as exc:
+        raise RuntimeError(
+            f"Cannot write to `{folder}`: {exc.strerror}. Choose another output directory.") from exc
 
 
 def parse_figma_url(value: str) -> FigmaFileReference:

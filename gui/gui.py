@@ -14,7 +14,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tkdesigner.designer import Designer
-from tkdesigner.utils import build_path, parse_figma_url
+from tkdesigner.utils import build_path, check_output_writable, parse_figma_url
 
 
 ASSETS_PATH = Path(__file__).resolve().parent / "assets"
@@ -180,6 +180,7 @@ class DesignerWindow(tk.Tk):
             reference = parse_figma_url(self.url_entry.get())
             output = build_path(self.path_entry.get())
             clean = output.exists() and any(output.iterdir())
+            check_output_writable(output)
         except (ValueError, OSError, RuntimeError) as exc:
             messagebox.showerror("Invalid input", str(exc))
             return
