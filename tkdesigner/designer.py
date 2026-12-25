@@ -9,6 +9,7 @@ from jinja2 import Template
 from tkdesigner.figma.endpoints import Files
 from tkdesigner.figma.frame import Frame, IMAGE_PREFIXES, renderable_elements
 from tkdesigner.template import CLASS_TEMPLATE, PAGES_TEMPLATE, TEMPLATE
+from tkdesigner.utils import download_images
 
 
 FRAME_NODE_TYPES = {"FRAME", "COMPONENT", "COMPONENT_SET", "INSTANCE"}
@@ -47,11 +48,13 @@ class Designer:
             raise RuntimeError("No visible layers were found. Check the selected frames and layer visibility.")
         ids = [child["id"] for group in layers for child, kind in group if kind in IMAGE_PREFIXES]
         urls = self.figma_file.get_images(ids, version=self.file_data.get("version")) if ids else {}
+        downloads = []
         frames = [
             Frame(node, self.figma_file, self.output_path, index,
-                  theme=self.theme, layers=layers[index], image_urls=urls)
+                  theme=self.theme, layers=layers[index], image_urls=urls, downloads=downloads)
             for index, node in enumerate(frame_nodes)
         ]
+        download_images(downloads)
 
         if self.template_style == "pages":
             return [self._to_pages_code(frames)]

@@ -5,7 +5,7 @@ from math import isfinite
 from jinja2 import Template
 
 from ..constants import ASSETS_PATH
-from ..utils import download_image, paint_to_hex
+from ..utils import download_images, paint_to_hex
 from .custom_elements import (
     Button, ButtonHover, CheckButton, ComboBox, Image, ListBox, RadioButton,
     RasterElement, Table, TabView, Text, TextEntry, ToggleButton,
@@ -75,7 +75,9 @@ def renderable_elements(children):
 
 
 class Frame(Node):
-    def __init__(self, node, figma_file, output_path, frameCount=0, *, theme="", layers=None, image_urls=None):
+    def __init__(self, node, figma_file, output_path, frameCount=0, *, theme="", layers=None, image_urls=None,
+                 downloads=None):
+        """Download images before returning, or only add them to the caller's `downloads` list if given."""
         super().__init__(node)
         validate_bounds(node)
         self.width, self.height = self.size()
@@ -96,11 +98,14 @@ class Frame(Node):
             ids = [child["id"] for child, kind in layers if kind in IMAGE_PREFIXES]
             image_urls = figma_file.get_images(ids) if ids else {}
 
+        self.downloads = [] if downloads is None else downloads
         # Hover handlers must be emitted after their buttons even in reverse layer order.
         self.elements = [
             self.create_element(child, kind, image_urls)
             for child, kind in sorted(layers, key=lambda layer: layer[1] is ButtonHover)
         ]
+        if downloads is None:
+            download_images(self.downloads)
 
     @property
     def children(self):
@@ -132,7 +137,7 @@ class Frame(Node):
 
         filename = f"{IMAGE_PREFIXES[kind]}_{index}.png"
         bbox = element["absoluteBoundingBox"]
-        download_image(url, self.assets_path / filename, size=(bbox["width"], bbox["height"]))
+        self.downloads.append((url, self.assets_path / filename, (bbox["width"], bbox["height"])))
         if kind is ButtonHover:
             return kind(element, self, filename)
         return kind(element, self, filename, id_=index)
