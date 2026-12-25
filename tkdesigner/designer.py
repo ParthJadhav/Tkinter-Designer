@@ -141,7 +141,15 @@ class Designer:
     def _replace_build(self, staged):
         output = self.output_path
         backup = output.with_name(f".tkdesigner-backup-{uuid4().hex}")
-        output.rename(backup)
+        try:
+            output.rename(backup)
+        except OSError as exc:
+            # Windows cannot rename a folder that is in use. Keep the finished build.
+            saved = output.with_name(f"{output.name}-{uuid4().hex[:8]}")
+            staged.rename(saved)
+            raise RuntimeError(
+                f"Could not replace `{output}`: {exc.strerror or exc}. "
+                f"The new build was saved to `{saved}`.") from exc
         try:
             staged.rename(output)
         except BaseException:
