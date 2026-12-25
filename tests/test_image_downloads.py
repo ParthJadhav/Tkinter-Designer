@@ -130,3 +130,23 @@ def test_out_of_order_responses_are_saved_to_their_own_elements(cdn, tmp_path):
     for element in page.elements:
         with Image.open(page.assets_path / element.image_path) as image:
             assert image.getpixel((0, 0))[0] == int(element.id)
+
+
+def test_all_missing_exports_are_reported_in_one_error(cdn, tmp_path):
+    first, second = frame("1:0", "1:1", "1:2"), frame("2:0", "2:1")
+    for child, name in zip(first["children"] + second["children"], ("ButtonHover", "Photo", "Button", "TextBox", "Image")):
+        child["name"] = name
+    first["children"][1]["type"] = "VECTOR"  # Optional: drawn as a black rectangle when Figma can't render it.
+    fetched = cdn(lambda _: response(png()), first, second, missing=["1:0", "1:1", "1:2", "2:0"])
+    with pytest.raises(FigmaAPIError) as error:
+        Designer("token", "key", tmp_path / "build").design()
+    assert str(error.value) == (
+        "Figma could not export image data for ButtonHover `1:0`, Button `1:2`, TextEntry `2:0`.")
+    assert fetched == []
+
+
+def test_long_list_of_missing_exports_is_capped(cdn, tmp_path):
+    ids = [str(i) for i in range(1, 24)]
+    cdn(None, frame(*ids), missing=ids)
+    with pytest.raises(FigmaAPIError, match=r"Image `19`, Image `20` and 3 more\.$"):
+        Designer("token", "key", tmp_path / "build").design()
