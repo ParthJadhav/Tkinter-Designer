@@ -42,10 +42,9 @@ jobs:
       - name: Test
         run: xvfb-run -a poetry run pytest
 
-  # Build & check distributions on every run
+  # Distribution checks can run alongside the Python test matrix.
   build:
     runs-on: ubuntu-latest
-    needs: lint_and_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -69,7 +68,7 @@ jobs:
   # Publish to Pypi, only for release tags
   build_and_release:
     runs-on: ubuntu-latest
-    needs: build
+    needs: [lint_and_test, build]
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
       - uses: actions/download-artifact@v4

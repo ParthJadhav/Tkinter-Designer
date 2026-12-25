@@ -45,7 +45,8 @@ def test_retry_short_rate_limit_once(figma, monkeypatch):
 @pytest.mark.parametrize("delay", ["120", "n/a", "-1"])
 def test_no_long_or_invalid_wait(figma, delay):
     calls = figma((429, b"quota", {"Retry-After": delay}))
-    with pytest.raises(FigmaAPIError, match="120 seconds" if delay == "120" else "quota"):
+    hint = "120 seconds" if delay == "120" else "quota"
+    with pytest.raises(FigmaAPIError, match=f"rate limit exceeded.*{hint}"):
         Files("secret", "key").get_file()
     assert len(calls) == 1
 

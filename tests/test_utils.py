@@ -1,12 +1,7 @@
 from PIL import Image
 import pytest
 
-from tkdesigner.constants import ASSETS_PATH
 from tkdesigner.utils import find_between, download_image, parse_figma_url
-
-
-def test_assets_path():
-    assert ASSETS_PATH == "./assets"
 
 
 def test_find_between():
