@@ -29,7 +29,8 @@ class Files:
                     f"{self.API_ENDPOINT_URL}{path}",
                     headers={"X-Figma-Token": self.token},
                     params=params,
-                    timeout=30,
+                    # Figma support says slow file jobs are cancelled after 55 s, so keep reading past that.
+                    timeout=(30, 60),
                     allow_redirects=False,
                 )
             except requests.Timeout:
