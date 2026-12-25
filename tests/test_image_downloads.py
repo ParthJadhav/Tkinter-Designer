@@ -77,8 +77,11 @@ def test_missing_export_in_last_frame_fails_before_downloading(cdn, tmp_path):
     assert fetched == []
 
 
-def test_first_failure_waits_for_running_downloads_and_keeps_build(cdn, tmp_path):
-    second_failed, third_started, first_failed = Event(), Event(), Event()
+def test_first_failure_waits_for_running_downloads_and_keeps_build(cdn, tmp_path, monkeypatch):
+    second_failed, third_started, first_failed, stop = Event(), Event(), Event(), Event()
+    # Hold the retry delay until the failure is handled, instead of racing a real delay.
+    monkeypatch.setattr("tkdesigner.utils.Event", lambda: stop)
+    monkeypatch.setattr("time.sleep", lambda _: stop.wait(5))
 
     def download(item_id):
         if item_id == "1":
@@ -91,7 +94,7 @@ def test_first_failure_waits_for_running_downloads_and_keeps_build(cdn, tmp_path
         if item_id == "3":
             third_started.set()
             assert first_failed.wait(5)
-            # Normally retried after a delay, which outlasts the first failure.
+            # Normally retried after a delay.
             raise requests.ConnectionError
         return response(png())
 
