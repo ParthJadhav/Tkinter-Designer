@@ -128,7 +128,7 @@ def test_generated_widgets(tk, figma, tmp_path, style):
     data = document(children, [layer("3:1", "Title", "TEXT", characters="Page 2")])
     figma((200, data, {}), (200, {"images": images}, {}), *[(200, figma.png, {})] * 4)
     build = tmp_path / "build"
-    Designer("token", "key", build, template_style=style).design()
+    Designer("token", "key", build, template_style=style, theme="clam").design()
     script = Path(__file__).with_name("check_app.py")
     subprocess.run([sys.executable, str(script), str(build), style], check=True, timeout=20)
 
@@ -136,13 +136,18 @@ def test_generated_widgets(tk, figma, tmp_path, style):
 def test_desktop_generation(tk, figma, tmp_path, monkeypatch):
     from gui import gui
     messages = []
-    monkeypatch.setattr(gui.messagebox, "showinfo", lambda title, text: messages.append(title))
     monkeypatch.setattr(gui.messagebox, "showerror", lambda title, text: messages.append(title))
     monkeypatch.setattr(gui.filedialog, "askdirectory", lambda **kwargs: "")
     figma((200, document([layer("2:1", "Rectangle")]), {}))
     with ThreadPoolExecutor(1) as executor:
         window = gui.DesignerWindow(executor)
         window.withdraw()
+
+        def on_success(title, text):
+            messages.append(title)
+            window.quit()
+
+        monkeypatch.setattr(gui.messagebox, "showinfo", on_success)
         try:
             assert window.token_entry["show"] == "*"
             window.token_entry.insert(0, "token")
@@ -156,9 +161,9 @@ def test_desktop_generation(tk, figma, tmp_path, monkeypatch):
             (tmp_path / "build").unlink()
             window.generate_btn.invoke()
             assert window.generate_btn["state"] == "disabled"
-            executor.shutdown(wait=True)
-            window.after(250, window.quit)
+            timeout = window.after(5000, window.quit)
             window.mainloop()
+            window.after_cancel(timeout)
             assert messages == ["Invalid input", "Success"]
             assert window.generate_btn["state"] == "normal"
             assert (tmp_path / "build/gui.py").exists()

@@ -42,7 +42,7 @@ jobs:
       - name: Test
         run: xvfb-run -a poetry run pytest
 
-  # Build & check distributions on every run
+  # Distribution checks can run alongside the Python test matrix.
   build:
     runs-on: ubuntu-latest
     steps:

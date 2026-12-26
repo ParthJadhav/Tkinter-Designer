@@ -1,5 +1,5 @@
 import logging
-import os
+import runpy
 import subprocess
 import sys
 
@@ -22,17 +22,19 @@ def test_cli_missing_token_explains_quoted_figma_urls(monkeypatch, capsys):
     ("1", True), ("true", True), ("YES", True), ("on", True),
     ("0", False), ("", False), ("maybe", False),
 ])
-def test_verbose_env_parsing_does_not_crash(value, verbose):
-    code = "import logging, tkdesigner.cli; print(logging.getLogger().level)"
-    env = {**os.environ, "TKDESIGNER_VERBOSE": value}
-    out = subprocess.run([sys.executable, "-c", code], env=env,
-                         capture_output=True, text=True, check=True).stdout
-    assert int(out) == (logging.INFO if verbose else logging.WARN)
+def test_verbose_env_parsing_does_not_crash(value, verbose, monkeypatch):
+    # Re-run module startup with a fresh logger, independent of pytest's handlers.
+    monkeypatch.setenv("TKDESIGNER_VERBOSE", value)
+    monkeypatch.setattr(logging, "root", logging.RootLogger(logging.NOTSET))
+    runpy.run_path(cli.__file__)
+    assert logging.getLogger().level == (logging.INFO if verbose else logging.WARNING)
 
 
 @pytest.mark.parametrize("flag", ["-V", "--version"])
-def test_version_without_credentials(flag):
+def test_version_without_credentials(flag, monkeypatch):
     from tkdesigner import __version__
+    monkeypatch.delenv("FIGMA_TOKEN", raising=False)
+    monkeypatch.setenv("TKDESIGNER_VERBOSE", "true")
     result = subprocess.run([sys.executable, "-m", "tkdesigner", flag], capture_output=True, text=True, check=True)
     assert result.stdout.strip() == f"tkdesigner {__version__}"
 
