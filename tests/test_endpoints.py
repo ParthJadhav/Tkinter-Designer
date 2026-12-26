@@ -11,7 +11,7 @@ def test_selected_file_uses_scoped_request(figma):
     assert calls == [("https://api.figma.com/v1/files/ABC123", {
         "headers": {"X-Figma-Token": "secret"},
         "params": {"ids": "4:41"},
-        "timeout": 30,
+        "timeout": (30, 60),
         "allow_redirects": False,
     })]
 
