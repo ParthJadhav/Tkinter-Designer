@@ -97,6 +97,8 @@ ___
    docker run --rm -e FIGMA_TOKEN -v "$PWD:/work" tkdesigner "$FILE_URL" -o /work
    ```
 
+   The image only contains the CLI, so run the generated app on your own computer.
+
 ___
 <br>
 
